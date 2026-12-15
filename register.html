@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lade — Onboard Courier Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4">
+
+  <div class="w-full max-w-2xl bg-slate-800/90 border border-slate-700 rounded-2xl shadow-2xl p-6 sm:p-8">
+    <div class="flex items-center justify-between border-b border-slate-700 pb-4 mb-6">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">Lade Courier Cloud</span>
+        <h1 class="text-2xl font-bold text-white mt-1">Create Your Courier Workspace</h1>
+      </div>
+      <a href="/" class="text-sm text-indigo-400 hover:text-indigo-300">Already registered? Sign in</a>
+    </div>
+
+    <div id="alertBox" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
+
+    <form id="registerForm" class="space-y-5">
+      <!-- Company Details -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Courier Company Name *</label>
+          <input type="text" name="companyName" required placeholder="e.g., Swift Cargo Uganda"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Subscription Tier *</label>
+          <select name="planTier"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none">
+            <option value="starter">Starter — 2 Stations, 5 Staff (UGX 150,000/mo)</option>
+            <option value="growth">Growth — 6 Stations, 20 Staff (UGX 350,000/mo)</option>
+            <option value="enterprise">Enterprise — Unlimited Stations (UGX 750,000/mo)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Tax & Initial Hub -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">URA TIN (Optional)</label>
+          <input type="text" name="uraTin" maxlength="10" placeholder="10-digit TIN"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Head Office Station *</label>
+          <input type="text" name="initialStationName" required placeholder="e.g., Kampala - Aponye"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Station Code *</label>
+          <input type="text" name="initialStationCode" required maxlength="8" placeholder="e.g., KLA-AP"
+            class="w-full uppercase bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+      </div>
+
+      <hr class="border-slate-700" />
+
+      <!-- Owner Account -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Owner / Admin Full Name *</label>
+          <input type="text" name="adminName" required placeholder="Full name"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Phone Number *</label>
+          <input type="tel" name="adminPhone" required placeholder="+256 7XX XXXXXX"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Admin Email *</label>
+          <input type="email" name="adminEmail" required placeholder="owner@company.ug"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Password *</label>
+          <div class="relative">
+            <input id="passwordInput" type="password" name="password" required minlength="6" placeholder="Min. 6 characters"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 pr-14 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+            <button type="button" id="togglePwd"
+              class="absolute right-2.5 top-2 text-xs text-slate-400 hover:text-white">Show</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" id="submitBtn"
+        class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition flex items-center justify-center gap-2">
+        <span>Launch Workspace (14-Day Free Trial)</span>
+      </button>
+    </form>
+  </div>
+
+  <script>
+    const form = document.getElementById('registerForm');
+    const alertBox = document.getElementById('alertBox');
+    const submitBtn = document.getElementById('submitBtn');
+    const pwdInput = document.getElementById('passwordInput');
+
+    document.getElementById('togglePwd').addEventListener('click', (e) => {
+      const isHidden = pwdInput.type === 'password';
+      pwdInput.type = isHidden ? 'text' : 'password';
+      e.target.textContent = isHidden ? 'Hide' : 'Show';
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      alertBox.className = 'hidden';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Provisioning workspace...';
+
+      const payload = Object.fromEntries(new FormData(form).entries());
+
+      try {
+        const res = await fetch('/api/onboarding/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || 'Registration failed.');
+
+        // Save auth & tenant context, then redirect to Main Workspace
+        localStorage.setItem('lade_token', data.token);
+        localStorage.setItem('lade_tenant', JSON.stringify(data.tenant));
+        window.location.href = '/';
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = 'mb-4 p-3 rounded-lg text-sm bg-red-950/80 border border-red-700 text-red-200';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Launch Workspace (14-Day Free Trial)';
+      }
+    });
+  </script>
+</body>
+</html>
