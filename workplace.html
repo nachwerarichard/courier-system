@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lade — Courier Operations Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- ==========================================
+       1. LOGIN OVERLAY (Shown when not signed in)
+       ========================================== -->
+  <div id="loginOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-lg">
+          <i class="fa-solid fa-box-open"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-white">Lade Workspace</h1>
+          <p class="text-xs text-slate-400">Multi-Tenant Courier & Logistics OS</p>
+        </div>
+      </div>
+
+      <div id="loginError" class="hidden mb-4 p-3 rounded-lg bg-red-950/80 border border-red-700 text-red-200 text-xs"></div>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Work Email</label>
+          <input type="email" name="email" required placeholder="clerk@company.ug"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Password</label>
+          <div class="relative">
+            <input id="loginPassword" type="password" name="password" required placeholder="••••••••"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 pr-14 text-sm text-white focus:border-indigo-500 focus:outline-none" />
+            <button type="button" onclick="togglePassword('loginPassword', this)"
+              class="absolute right-2.5 top-2 text-xs text-slate-400 hover:text-white">Show</button>
+          </div>
+        </div>
+        <button type="submit" id="loginBtn"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition text-sm">
+          Sign In to Workspace
+        </button>
+      </form>
+
+      <div class="mt-6 pt-4 border-t border-slate-700 text-center">
+        <p class="text-xs text-slate-400 mb-2">Running a courier company without an account?</p>
+        <a href="/register"
+          class="inline-block w-full py-2 px-4 rounded-lg border border-amber-400/40 text-amber-400 hover:bg-amber-400/10 text-xs font-semibold transition">
+          + Onboard New Courier Company
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       2. TOP NAVIGATION BAR
+       ========================================== -->
+  <header class="bg-slate-950 border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white">
+          <i class="fa-solid fa-truck-fast"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="navCompanyName" class="font-bold text-white text-sm sm:text-base">Lade Courier</span>
+            <span id="navPrefixBadge" class="px-2 py-0.5 text-[11px] font-mono rounded bg-amber-400/15 text-amber-400 border border-amber-400/30">LDE</span>
+            <span id="navPlanBadge" class="px-2 py-0.5 text-[11px] uppercase rounded bg-indigo-500/20 text-indigo-300">Starter</span>
+          </div>
+          <p id="navUserMeta" class="text-xs text-slate-400">Loading operator context...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openNewWaybillModal()"
+          class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-plus"></i>
+          <span>New Waybill</span>
+        </button>
+        <button onclick="logoutWorkspace()" title="Sign Out"
+          class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm px-3 py-2 rounded-lg border border-slate-700 transition">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-7xl mx-auto px-4 flex gap-4 overflow-x-auto border-t border-slate-800/80 text-xs sm:text-sm">
+      <button onclick="switchTab('waybills')" id="tab-waybills"
+        class="py-2.5 border-b-2 border-indigo-500 text-white font-medium whitespace-nowrap">
+        <i class="fa-solid fa-receipt mr-1.5"></i>Waybills & Parcels
+      </button>
+      <button onclick="switchTab('stations')" id="tab-stations"
+        class="py-2.5 border-b-2 border-transparent text-slate-400 hover:text-white whitespace-nowrap">
+        <i class="fa-solid fa-building mr-1.5"></i>Stations & Hubs
+      </button>
+      <button onclick="switchTab('reconciliation')" id="tab-reconciliation"
+        class="py-2.5 border-b-2 border-transparent text-slate-400 hover:text-white whitespace-nowrap">
+        <i class="fa-solid fa-scale-balanced mr-1.5"></i>Shift Reconciliation
+      </button>
+    </nav>
+  </header>
+
+  <!-- ==========================================
+       3. MAIN WORKSPACE CONTENT
+       ========================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- First-Time Setup Wizard Banner (Shown when tenant has fewer than 2 stations) -->
+    <div id="setupBanner" class="hidden bg-amber-500/10 border border-amber-400/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="flex items-start gap-3">
+        <i class="fa-solid fa-circle-exclamation text-amber-400 text-lg mt-0.5"></i>
+        <div>
+          <h2 class="text-sm font-bold text-amber-300">Complete Your Courier Network Setup</h2>
+          <p class="text-xs text-slate-300 mt-0.5">
+            You currently have only 1 station. Add at least one destination branch so clerks can book inter-station waybills.
+          </p>
+        </div>
+      </div>
+      <button onclick="switchTab('stations'); openAddStationModal();"
+        class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs px-4 py-2 rounded-lg whitespace-nowrap transition">
+        + Add Destination Station
+      </button>
+    </div>
+
+    <!-- KPI Summary Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Active Waybills</p>
+        <p id="kpiWaybills" class="text-2xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">In Transit</p>
+        <p id="kpiTransit" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Active Stations</p>
+        <p id="kpiStations" class="text-2xl font-bold text-indigo-400 mt-1">0 / 2</p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Today's Revenue (UGX)</p>
+        <p id="kpiRevenue" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         TAB 1: WAYBILLS & PARCELS
+         ========================================== -->
+    <section id="view-waybills" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h2 class="text-base font-bold text-white">Recent Waybills</h2>
+        <input type="text" id="waybillSearch" oninput="renderWaybills()" placeholder="Search tracking # or receiver..."
+          class="w-full sm:w-72 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none" />
+      </div>
+
+      <!-- Desktop Table -->
+      <div class="hidden md:block bg-slate-800/70 border border-slate-700 rounded-xl overflow-hidden">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/70 text-slate-400 uppercase border-b border-slate-700">
+            <tr>
+              <th class="px-4 py-3">Tracking #</th>
+              <th class="px-4 py-3">Route</th>
+              <th class="px-4 py-3">Sender / Receiver</th>
+              <th class="px-4 py-3">Items</th>
+              <th class="px-4 py-3">Amount (UGX)</th>
+              <th class="px-4 py-3">Status</th>
+            </tr>
+          </thead>
+          <tbody id="waybillTableBody" class="divide-y divide-slate-700/70">
+            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No waybills recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile Card Grid (Responsive down to 240px) -->
+      <div id="waybillMobileCards" class="md:hidden space-y-3"></div>
+    </section>
+
+    <!-- ==========================================
+         TAB 2: STATIONS & HUBS
+         ========================================== -->
+    <section id="view-stations" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white">Operational Stations</h2>
+          <p class="text-xs text-slate-400">Branches configured under your company workspace</p>
+        </div>
+        <button onclick="openAddStationModal()"
+          class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
+          + Add Station
+        </button>
+      </div>
+
+      <div id="stationsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==========================================
+         TAB 3: SHIFT RECONCILIATION
+         ========================================== -->
+    <section id="view-reconciliation" class="hidden space-y-4">
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-5">
+        <h2 class="text-base font-bold text-white mb-1">Station Cash-Drawer Reconciliation</h2>
+        <p class="text-xs text-slate-400 mb-4">Compare system-recorded paid waybills against physical cash & mobile money collections.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+            <span class="text-slate-400">Paid Waybill Collections</span>
+            <p id="reconCollections" class="text-lg font-bold text-emerald-400 mt-1">UGX 0</p>
+          </div>
+          <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+            <span class="text-slate-400">Pay-on-Delivery Pending</span>
+            <p id="reconPending" class="text-lg font-bold text-amber-400 mt-1">UGX 0</p>
+          </div>
+          <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+            <span class="text-slate-400">Net Expected Balance</span>
+            <p id="reconNet" class="text-lg font-bold text-white mt-1">UGX 0</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==========================================
+       4. ADD STATION MODAL
+       ========================================== -->
+  <div id="addStationModal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Add Operational Station</h3>
+        <button onclick="closeModal('addStationModal')" class="text-slate-400 hover:text-white">&times;</button>
+      </div>
+      <form id="addStationForm" class="space-y-4 text-xs">
+        <div>
+          <label class="block text-slate-300 mb-1">Station Name *</label>
+          <input type="text" name="name" required placeholder="e.g., Mbale - Bishop Wasikye Rd"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Station Code *</label>
+            <input type="text" name="code" required maxlength="8" placeholder="MBL-BW"
+              class="w-full uppercase bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Contact Phone</label>
+            <input type="tel" name="phone" placeholder="+256 7XX..."
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg">
+          Save Station
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       5. NEW WAYBILL MODAL
+       ========================================== -->
+  <div id="newWaybillModal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-800 border border-slate-700 rounded-2xl p-6 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Book Multi-Item Waybill</h3>
+        <button onclick="closeModal('newWaybillModal')" class="text-slate-400 hover:text-white">&times;</button>
+      </div>
+      <form id="newWaybillForm" class="space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Origin Station *</label>
+            <select name="originStationId" id="originSelect" required
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"></select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Destination Station *</label>
+            <select name="destinationStationId" id="destSelect" required
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Sender Name & Phone *</label>
+            <input type="text" name="senderInfo" required placeholder="John Doe - 0772..."
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Receiver Name & Phone *</label>
+            <input type="text" name="receiverInfo" required placeholder="Jane Smith - 0701..."
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Parcel Description *</label>
+          <input type="text" name="description" required placeholder="e.g., 2 Cartons Electronics, 1 Envelope"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Total Fee (UGX) *</label>
+            <input type="number" name="totalAmount" required min="1000" step="500" placeholder="15000"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Payment Status *</label>
+            <select name="paymentStatus"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+              <option value="paid">Paid at Origin</option>
+              <option value="cod">Pay on Delivery (COD)</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg mt-2">
+          Issue Waybill
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       6. CLIENT APPLICATION LOGIC
+       ========================================== -->
+  <script>
+    let authToken = localStorage.getItem('lade_token');
+    let currentTenant = JSON.parse(localStorage.getItem('lade_tenant') || 'null');
+    let stations = [];
+    let waybills = [];
+
+    function togglePassword(inputId, btn) {
+      const el = document.getElementById(inputId);
+      el.type = el.type === 'password' ? 'text' : 'password';
+      btn.textContent = el.type === 'password' ? 'Show' : 'Hide';
+    }
+
+    function logoutWorkspace() {
+      localStorage.removeItem('lade_token');
+      localStorage.removeItem('lade_tenant');
+      window.location.reload();
+    }
+
+    async function apiFetch(url, options = {}) {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        ...options.headers
+      };
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401 || res.status === 403) {
+        logoutWorkspace();
+      }
+      return res;
+    }
+
+    // Initialize workspace or show login overlay
+    async function initWorkspace() {
+      if (!authToken || !currentTenant) {
+        document.getElementById('loginOverlay').classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('navCompanyName').textContent = currentTenant.companyName;
+      document.getElementById('navPrefixBadge').textContent = currentTenant.waybillPrefix;
+      document.getElementById('navPlanBadge').textContent = `${currentTenant.plan?.tier || 'starter'} • ${currentTenant.subscriptionStatus}`;
+      document.getElementById('navUserMeta').textContent = `Workspace Slug: ${currentTenant.slug}`;
+
+      await Promise.all([loadStations(), loadWaybills()]);
+    }
+
+    // Login Handler
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('loginError');
+      errBox.classList.add('hidden');
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Invalid credentials');
+
+        localStorage.setItem('lade_token', data.token);
+        localStorage.setItem('lade_tenant', JSON.stringify(data.tenant));
+        window.location.reload();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      }
+    });
+
+    // Load Tenant Stations
+    async function loadStations() {
+      try {
+        const res = await apiFetch('/api/stations');
+        if (!res.ok) return;
+        stations = await res.json();
+
+        const maxStations = currentTenant?.plan?.maxStations || 2;
+        document.getElementById('kpiStations').textContent = `${stations.length} / ${maxStations}`;
+
+        // Toggle setup banner if fewer than 2 stations exist
+        document.getElementById('setupBanner').classList.toggle('hidden', stations.length >= 2);
+
+        renderStations();
+        populateStationSelects();
+      } catch (err) {
+        console.error('Failed to load stations', err);
+      }
+    }
+
+    function renderStations() {
+      const grid = document.getElementById('stationsGrid');
+      if (!stations.length) {
+        grid.innerHTML = `<p class="text-xs text-slate-400">No stations configured yet.</p>`;
+        return;
+      }
+      grid.innerHTML = stations.map(s => `
+        <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">${s.code}</span>
+              ${s.isHeadOffice ? '<span class="text-[10px] uppercase text-amber-400 font-semibold">Head Office</span>' : ''}
+            </div>
+            <h3 class="text-sm font-bold text-white mt-2">${s.name}</h3>
+            <p class="text-xs text-slate-400 mt-1">${s.phone || 'No phone listed'}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function populateStationSelects() {
+      const opts = stations.map(s => `<option value="${s._id}">${s.name} (${s.code})</option>`).join('');
+      document.getElementById('originSelect').innerHTML = opts;
+      document.getElementById('destSelect').innerHTML = opts;
+      if (stations.length > 1) {
+        document.getElementById('destSelect').selectedIndex = 1;
+      }
+    }
+
+    // Load Tenant Waybills
+    async function loadWaybills() {
+      try {
+        const res = await apiFetch('/api/waybills');
+        if (!res.ok) return;
+        waybills = await res.json();
+        renderWaybills();
+        updateKpis();
+      } catch (err) {
+        console.error('Failed to load waybills', err);
+      }
+    }
+
+    function renderWaybills() {
+      const q = document.getElementById('waybillSearch').value.toLowerCase();
+      const filtered = waybills.filter(w =>
+        (w.trackingNumber || '').toLowerCase().includes(q) ||
+        (w.receiverInfo || '').toLowerCase().includes(q)
+      );
+
+      const tbody = document.getElementById('waybillTableBody');
+      const mobile = document.getElementById('waybillMobileCards');
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No matching waybills found.</td></tr>`;
+        mobile.innerHTML = `<div class="bg-slate-800/60 border border-slate-700 rounded-xl p-4 text-center text-xs text-slate-400">No waybills found.</div>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(w => `
+        <tr class="hover:bg-slate-800/60">
+          <td class="px-4 py-3 font-mono font-semibold text-amber-400">${w.trackingNumber}</td>
+          <td class="px-4 py-3">${w.originCode || 'ORG'} &rarr; ${w.destinationCode || 'DST'}</td>
+          <td class="px-4 py-3">
+            <div class="text-white">${w.receiverInfo}</div>
+            <div class="text-slate-400 text-[11px]">From: ${w.senderInfo}</div>
+          </td>
+          <td class="px-4 py-3 text-slate-300">${w.description}</td>
+          <td class="px-4 py-3 font-semibold text-white">${Number(w.totalAmount).toLocaleString()}</td>
+          <td class="px-4 py-3">
+            <span class="px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/20 text-emerald-300">${w.status || 'Booked'}</span>
+          </td>
+        </tr>
+      `).join('');
+
+      mobile.innerHTML = filtered.map(w => `
+        <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-bold text-amber-400">${w.trackingNumber}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300">${w.status || 'Booked'}</span>
+          </div>
+          <div class="text-slate-300 font-medium">${w.originCode || 'ORG'} &rarr; ${w.destinationCode || 'DST'}</div>
+          <div class="text-slate-400">${w.description}</div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-700/70">
+            <span class="text-slate-300">${w.receiverInfo}</span>
+            <span class="font-bold text-white">UGX ${Number(w.totalAmount).toLocaleString()}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateKpis() {
+      document.getElementById('kpiWaybills').textContent = waybills.length;
+      const inTransit = waybills.filter(w => w.status === 'in_transit').length;
+      document.getElementById('kpiTransit').textContent = inTransit;
+
+      const paid = waybills.filter(w => w.paymentStatus === 'paid').reduce((sum, w) => sum + Number(w.totalAmount || 0), 0);
+      const cod = waybills.filter(w => w.paymentStatus === 'cod').reduce((sum, w) => sum + Number(w.totalAmount || 0), 0);
+
+      document.getElementById('kpiRevenue').textContent = paid.toLocaleString();
+      document.getElementById('reconCollections').textContent = `UGX ${paid.toLocaleString()}`;
+      document.getElementById('reconPending').textContent = `UGX ${cod.toLocaleString()}`;
+      document.getElementById('reconNet').textContent = `UGX ${(paid + cod).toLocaleString()}`;
+    }
+
+    // Add Station Submit
+    document.getElementById('addStationForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      const res = await apiFetch('/api/stations', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Failed to add station');
+      e.target.reset();
+      closeModal('addStationModal');
+      await loadStations();
+    });
+
+    // Create Waybill Submit
+    document.getElementById('newWaybillForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      if (payload.originStationId === payload.destinationStationId) {
+        return alert('Origin and destination stations must be different.');
+      }
+      const res = await apiFetch('/api/waybills', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Failed to create waybill');
+      e.target.reset();
+      closeModal('newWaybillModal');
+      await loadWaybills();
+    });
+
+    // UI Helpers
+    function switchTab(tab) {
+      ['waybills', 'stations', 'reconciliation'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        btn.classList.toggle('border-indigo-500', t === tab);
+        btn.classList.toggle('text-white', t === tab);
+        btn.classList.toggle('border-transparent', t !== tab);
+        btn.classList.toggle('text-slate-400', t !== tab);
+      });
+    }
+
+    function openAddStationModal() {
+      document.getElementById('addStationModal').classList.remove('hidden');
+    }
+
+    function openNewWaybillModal() {
+      if (stations.length < 2) {
+        alert('Please add at least one destination station before booking a waybill.');
+        switchTab('stations');
+        openAddStationModal();
+        return;
+      }
+      document.getElementById('newWaybillModal').classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    initWorkspace();
+  </script>
+</body>
+</html>
