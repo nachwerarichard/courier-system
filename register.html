@@ -115,7 +115,7 @@
       const payload = Object.fromEntries(new FormData(form).entries());
 
       try {
-        const res = await fetch('/api/onboarding/register', {
+        const res = await fetch('https://couriersys.onrender.com/api/onboarding/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
