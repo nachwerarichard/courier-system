@@ -9,7 +9,53 @@
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
 
-  <!-- Top Navigation -->
+  <!-- ==========================================
+       SUPER-ADMIN LOGIN OVERLAY
+       ========================================== -->
+  <div id="adminLoginOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold text-lg">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-white">Lade Platform Control</h1>
+          <p class="text-xs text-slate-400">Super-Admin Authentication Required</p>
+        </div>
+      </div>
+
+      <div id="adminLoginError" class="hidden mb-4 p-3 rounded-lg bg-red-950/80 border border-red-700 text-red-200 text-xs"></div>
+
+      <form id="adminLoginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Super-Admin Email</label>
+          <input type="email" name="email" required placeholder="admin@lade.ug"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Password</label>
+          <div class="relative">
+            <input id="adminPwdInput" type="password" name="password" required placeholder="••••••••"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 pr-14 text-sm text-white focus:border-amber-400 focus:outline-none" />
+            <button type="button" onclick="togglePassword('adminPwdInput', this)"
+              class="absolute right-2.5 top-2 text-xs text-slate-400 hover:text-white">Show</button>
+          </div>
+        </div>
+        <button type="submit" id="adminLoginBtn"
+          class="w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold py-2.5 rounded-lg transition text-sm">
+          Sign In as Platform Owner
+        </button>
+      </form>
+
+      <div class="mt-5 pt-4 border-t border-slate-700 text-center">
+        <a href="index.html" class="text-xs text-indigo-400 hover:text-indigo-300">&larr; Back to Operator Workspace</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       TOP NAVIGATION
+       ========================================== -->
   <header class="bg-slate-950 border-b border-slate-800 sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
@@ -17,11 +63,11 @@
           <i class="fa-solid fa-shield-halved"></i>
         </div>
         <div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <span class="font-bold text-white text-sm sm:text-base">Lade Platform Control</span>
             <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-amber-400/20 text-amber-300 border border-amber-400/40">Super Admin</span>
           </div>
-          <p class="text-xs text-slate-400">Manage onboarded courier operators, plans & access</p>
+          <p id="adminIdentityLabel" class="text-xs text-slate-400">Manage onboarded courier operators, plans & access</p>
         </div>
       </div>
 
@@ -31,15 +77,21 @@
           <i class="fa-solid fa-plus"></i>
           <span>Onboard Client</span>
         </button>
-        <a href="/"
+        <a href="index.html"
           class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm px-3 py-2 rounded-lg border border-slate-700 transition">
           Workspace
         </a>
+        <button onclick="logoutAdmin()" title="Sign Out"
+          class="bg-slate-800 hover:bg-red-900/60 text-slate-300 hover:text-red-200 text-xs sm:text-sm px-3 py-2 rounded-lg border border-slate-700 transition">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Content -->
+  <!-- ==========================================
+       MAIN CONTENT
+       ========================================== -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
 
     <!-- KPI Cards -->
@@ -76,7 +128,7 @@
           <option value="suspended">Suspended</option>
         </select>
       </div>
-      <button onclick="loadTenants()" class="text-xs text-indigo-400 hover:text-indigo-300 self-start sm:self-auto">
+      <button onclick="loadTenants()" id="refreshBtn" class="text-xs text-indigo-400 hover:text-indigo-300 self-start sm:self-auto">
         <i class="fa-solid fa-rotate-right mr-1"></i>Refresh List
       </button>
     </section>
@@ -144,7 +196,7 @@
             class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
         </div>
 
-        <button type="submit"
+        <button type="submit" id="manageSubmitBtn"
           class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition">
           Save Account Changes
         </button>
@@ -218,12 +270,16 @@
           </div>
           <div>
             <label class="block text-slate-300 mb-1">Temporary Password *</label>
-            <input type="text" name="password" required minlength="6" placeholder="TempPass123"
-              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+            <div class="relative">
+              <input id="provPwdInput" type="password" name="password" required minlength="6" placeholder="TempPass123"
+                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 pr-12 text-white" />
+              <button type="button" onclick="togglePassword('provPwdInput', this)"
+                class="absolute right-2 top-2 text-[11px] text-slate-400 hover:text-white">Show</button>
+            </div>
           </div>
         </div>
 
-        <button type="submit"
+        <button type="submit" id="provisionSubmitBtn"
           class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg mt-2">
           Provision & Activate Client
         </button>
@@ -235,28 +291,93 @@
        CLIENT SCRIPT
        ========================================== -->
   <script>
-    const token = localStorage.getItem('lade_token');
+    const API_BASE = 'https://couriersys.onrender.com';
+    let token = localStorage.getItem('lade_token');
+    let currentUser = JSON.parse(localStorage.getItem('lade_user') || 'null');
     let tenants = [];
 
-    if (!token) {
-      window.location.href = '/';
+    function togglePassword(inputId, btn) {
+      const el = document.getElementById(inputId);
+      el.type = el.type === 'password' ? 'text' : 'password';
+      btn.textContent = el.type === 'password' ? 'Show' : 'Hide';
     }
 
-    async function apiFetch(url, options = {}) {
-      const res = await fetch(url, {
+    function showLoginOverlay(message = '') {
+      document.getElementById('adminLoginOverlay').classList.remove('hidden');
+      if (message) {
+        const errBox = document.getElementById('adminLoginError');
+        errBox.textContent = message;
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    function logoutAdmin() {
+      localStorage.removeItem('lade_token');
+      localStorage.removeItem('lade_tenant');
+      localStorage.removeItem('lade_user');
+      token = null;
+      currentUser = null;
+      showLoginOverlay();
+    }
+
+    async function apiFetch(endpoint, options = {}) {
+      const res = await fetch(`${API_BASE}${endpoint}`, {
         ...options,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...options.headers
         }
       });
       if (res.status === 401 || res.status === 403) {
-        alert('Super-Admin access required.');
-        window.location.href = '/';
+        showLoginOverlay('Super-Admin session expired or unauthorized. Please sign in.');
       }
       return res;
     }
+
+    // Super-Admin Inline Login Handler
+    document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('adminLoginError');
+      const btn = document.getElementById('adminLoginBtn');
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || data.message || 'Login failed.');
+
+        const role = data.user?.role || data.role;
+        if (role !== 'super_admin') {
+          throw new Error('Access denied: This account does not have super_admin privileges.');
+        }
+
+        token = data.token;
+        currentUser = data.user || data;
+        localStorage.setItem('lade_token', token);
+        localStorage.setItem('lade_user', JSON.stringify(currentUser));
+        if (data.tenant) localStorage.setItem('lade_tenant', JSON.stringify(data.tenant));
+
+        document.getElementById('adminLoginOverlay').classList.add('hidden');
+        document.getElementById('adminIdentityLabel').textContent = `Signed in as ${currentUser.email}`;
+        await loadTenants();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In as Platform Owner';
+      }
+    });
 
     function statusBadge(status) {
       const map = {
@@ -269,11 +390,18 @@
     }
 
     async function loadTenants() {
-      const res = await apiFetch('/api/super-admin/tenants');
-      if (!res.ok) return;
-      tenants = await res.json();
-      updateKpis();
-      renderTenants();
+      const refreshBtn = document.getElementById('refreshBtn');
+      refreshBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i>Loading...`;
+
+      try {
+        const res = await apiFetch('/api/super-admin/tenants');
+        if (!res.ok) return;
+        tenants = await res.json();
+        updateKpis();
+        renderTenants();
+      } finally {
+        refreshBtn.innerHTML = `<i class="fa-solid fa-rotate-right mr-1"></i>Refresh List`;
+      }
     }
 
     function updateKpis() {
@@ -368,6 +496,10 @@
 
     document.getElementById('manageForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const btn = document.getElementById('manageSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
       const id = document.getElementById('manageTenantId').value;
       const payload = {
         subscriptionStatus: document.getElementById('manageStatus').value,
@@ -375,15 +507,20 @@
         reason: document.getElementById('manageReason').value
       };
 
-      const res = await apiFetch(`/api/super-admin/tenants/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok) return alert(data.error || 'Failed to update client.');
+      try {
+        const res = await apiFetch(`/api/super-admin/tenants/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.error || 'Failed to update client.');
 
-      closeModal('manageModal');
-      await loadTenants();
+        closeModal('manageModal');
+        await loadTenants();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Account Changes';
+      }
     });
 
     function openProvisionModal() {
@@ -392,24 +529,40 @@
 
     document.getElementById('provisionForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const payload = Object.fromEntries(new FormData(e.target).entries());
-      const res = await apiFetch('https://couriersys.onrender.com/api/onboarding/admin-create', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok) return alert(data.error || 'Provisioning failed.');
+      const btn = document.getElementById('provisionSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Provisioning...';
 
-      e.target.reset();
-      closeModal('provisionModal');
-      await loadTenants();
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+
+      try {
+        const res = await apiFetch('/api/onboarding/admin-create', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) return alert(data.error || 'Provisioning failed.');
+
+        e.target.reset();
+        closeModal('provisionModal');
+        await loadTenants();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Provision & Activate Client';
+      }
     });
 
     function closeModal(id) {
       document.getElementById(id).classList.add('hidden');
     }
 
-    loadTenants();
+    // Boot check
+    if (!token || currentUser?.role !== 'super_admin') {
+      showLoginOverlay();
+    } else {
+      document.getElementById('adminIdentityLabel').textContent = `Signed in as ${currentUser.email}`;
+      loadTenants();
+    }
   </script>
 </body>
 </html>
