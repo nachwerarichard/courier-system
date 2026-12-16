@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lade Cloud — Super-Admin Control Panel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="bg-slate-950 border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center font-bold">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-white text-sm sm:text-base">Lade Platform Control</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-amber-400/20 text-amber-300 border border-amber-400/40">Super Admin</span>
+          </div>
+          <p class="text-xs text-slate-400">Manage onboarded courier operators, plans & access</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openProvisionModal()"
+          class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-plus"></i>
+          <span>Onboard Client</span>
+        </button>
+        <a href="/"
+          class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm px-3 py-2 rounded-lg border border-slate-700 transition">
+          Workspace
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Total Courier Clients</p>
+        <p id="kpiTotalTenants" class="text-2xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Active / Trial Accounts</p>
+        <p id="kpiActiveTrial" class="text-2xl font-bold text-emerald-400 mt-1">0 / 0</p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Total Network Stations</p>
+        <p id="kpiTotalStations" class="text-2xl font-bold text-indigo-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Active MRR (UGX)</p>
+        <p id="kpiMrr" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- Filters & Search -->
+    <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="text" id="searchInput" oninput="renderTenants()" placeholder="Search company, prefix, email or TIN..."
+          class="w-full sm:w-72 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none" />
+        <select id="statusFilter" onchange="renderTenants()"
+          class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none">
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="trial">Trial</option>
+          <option value="past_due">Past Due</option>
+          <option value="suspended">Suspended</option>
+        </select>
+      </div>
+      <button onclick="loadTenants()" class="text-xs text-indigo-400 hover:text-indigo-300 self-start sm:self-auto">
+        <i class="fa-solid fa-rotate-right mr-1"></i>Refresh List
+      </button>
+    </section>
+
+    <!-- Desktop Table -->
+    <section class="hidden md:block bg-slate-800/70 border border-slate-700 rounded-xl overflow-hidden">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-950/70 text-slate-400 uppercase border-b border-slate-700">
+          <tr>
+            <th class="px-4 py-3">Company / Slug</th>
+            <th class="px-4 py-3">Prefix</th>
+            <th class="px-4 py-3">Primary Contact</th>
+            <th class="px-4 py-3">Plan & Usage</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tenantsTableBody" class="divide-y divide-slate-700/70">
+          <tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Loading onboarded clients...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Mobile Cards -->
+    <section id="tenantsMobileCards" class="md:hidden space-y-3"></section>
+  </main>
+
+  <!-- ==========================================
+       MODAL 1: MANAGE TENANT PLAN / STATUS
+       ========================================== -->
+  <div id="manageModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="manageModalTitle" class="text-base font-bold text-white">Manage Client Account</h3>
+        <button onclick="closeModal('manageModal')" class="text-slate-400 hover:text-white text-lg">&times;</button>
+      </div>
+
+      <form id="manageForm" class="space-y-4 text-xs">
+        <input type="hidden" id="manageTenantId" />
+
+        <div>
+          <label class="block text-slate-300 mb-1">Subscription Status</label>
+          <select id="manageStatus"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="active">Active (Paid)</option>
+            <option value="trial">Trial</option>
+            <option value="past_due">Past Due</option>
+            <option value="suspended">Suspended (Locks Login)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 mb-1">Subscription Tier</label>
+          <select id="manageTier"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="starter">Starter — 2 Stations, 5 Staff (UGX 150,000/mo)</option>
+            <option value="growth">Growth — 6 Stations, 20 Staff (UGX 350,000/mo)</option>
+            <option value="enterprise">Enterprise — 99 Stations, 100 Staff (UGX 750,000/mo)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 mb-1">Audit Reason (Mandatory) *</label>
+          <input type="text" id="manageReason" required placeholder="e.g., Confirmed MoMo payment ref #8821"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+
+        <button type="submit"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition">
+          Save Account Changes
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       MODAL 2: SUPER-ADMIN MANUAL ONBOARDING
+       ========================================== -->
+  <div id="provisionModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-800 border border-slate-700 rounded-2xl p-6 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Provision New Courier Client</h3>
+        <button onclick="closeModal('provisionModal')" class="text-slate-400 hover:text-white text-lg">&times;</button>
+      </div>
+
+      <form id="provisionForm" class="space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Company Name *</label>
+            <input type="text" name="companyName" required placeholder="e.g., Nile Express Courier"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Plan Tier *</label>
+            <select name="planTier" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+              <option value="starter">Starter (UGX 150,000/mo)</option>
+              <option value="growth">Growth (UGX 350,000/mo)</option>
+              <option value="enterprise">Enterprise (UGX 750,000/mo)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">URA TIN</label>
+            <input type="text" name="uraTin" maxlength="10" placeholder="10-digit TIN"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Main Hub Name *</label>
+            <input type="text" name="initialStationName" required placeholder="Kampala Main"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Hub Code *</label>
+            <input type="text" name="initialStationCode" required maxlength="8" placeholder="KLA-01"
+              class="w-full uppercase bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Owner Full Name *</label>
+            <input type="text" name="adminName" required placeholder="Owner name"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Owner Phone *</label>
+            <input type="tel" name="adminPhone" required placeholder="+256 7XX..."
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Owner Email *</label>
+            <input type="email" name="adminEmail" required placeholder="owner@courier.ug"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Temporary Password *</label>
+            <input type="text" name="password" required minlength="6" placeholder="TempPass123"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg mt-2">
+          Provision & Activate Client
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       CLIENT SCRIPT
+       ========================================== -->
+  <script>
+    const token = localStorage.getItem('lade_token');
+    let tenants = [];
+
+    if (!token) {
+      window.location.href = '/';
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...options.headers
+        }
+      });
+      if (res.status === 401 || res.status === 403) {
+        alert('Super-Admin access required.');
+        window.location.href = '/';
+      }
+      return res;
+    }
+
+    function statusBadge(status) {
+      const map = {
+        active: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+        trial: 'bg-amber-400/20 text-amber-300 border-amber-400/30',
+        past_due: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
+        suspended: 'bg-red-500/20 text-red-300 border-red-500/30'
+      };
+      return `<span class="px-2 py-0.5 rounded-full text-[11px] uppercase border ${map[status] || map.trial}">${status}</span>`;
+    }
+
+    async function loadTenants() {
+      const res = await apiFetch('/api/super-admin/tenants');
+      if (!res.ok) return;
+      tenants = await res.json();
+      updateKpis();
+      renderTenants();
+    }
+
+    function updateKpis() {
+      const active = tenants.filter(t => t.subscriptionStatus === 'active');
+      const trial = tenants.filter(t => t.subscriptionStatus === 'trial');
+      const totalStations = tenants.reduce((sum, t) => sum + (t.stationCount || 0), 0);
+      const mrr = active.reduce((sum, t) => sum + Number(t.plan?.monthlyFeeUgx || 0), 0);
+
+      document.getElementById('kpiTotalTenants').textContent = tenants.length;
+      document.getElementById('kpiActiveTrial').textContent = `${active.length} / ${trial.length}`;
+      document.getElementById('kpiTotalStations').textContent = totalStations;
+      document.getElementById('kpiMrr').textContent = mrr.toLocaleString();
+    }
+
+    function renderTenants() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const status = document.getElementById('statusFilter').value;
+
+      const filtered = tenants.filter(t => {
+        const matchesStatus = status === 'all' || t.subscriptionStatus === status;
+        const matchesQuery =
+          (t.companyName || '').toLowerCase().includes(q) ||
+          (t.waybillPrefix || '').toLowerCase().includes(q) ||
+          (t.primaryEmail || '').toLowerCase().includes(q) ||
+          (t.uraTin || '').includes(q);
+        return matchesStatus && matchesQuery;
+      });
+
+      const tbody = document.getElementById('tenantsTableBody');
+      const mobile = document.getElementById('tenantsMobileCards');
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No matching courier clients found.</td></tr>`;
+        mobile.innerHTML = `<div class="bg-slate-800/70 border border-slate-700 rounded-xl p-4 text-center text-xs text-slate-400">No matching clients.</div>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(t => `
+        <tr class="hover:bg-slate-800/60">
+          <td class="px-4 py-3">
+            <div class="font-bold text-white">${t.companyName}</div>
+            <div class="text-slate-400 text-[11px]">/${t.slug} ${t.uraTin ? `• TIN: ${t.uraTin}` : ''}</div>
+          </td>
+          <td class="px-4 py-3 font-mono font-bold text-amber-400">${t.waybillPrefix}</td>
+          <td class="px-4 py-3">
+            <div class="text-slate-200">${t.primaryEmail}</div>
+            <div class="text-slate-400 text-[11px]">${t.primaryPhone}</div>
+          </td>
+          <td class="px-4 py-3">
+            <div class="uppercase font-semibold text-indigo-300">${t.plan?.tier || 'starter'} (UGX ${Number(t.plan?.monthlyFeeUgx || 0).toLocaleString()})</div>
+            <div class="text-slate-400 text-[11px]">Stations: ${t.stationCount}/${t.plan?.maxStations || 2} • Staff: ${t.userCount}/${t.plan?.maxUsers || 5}</div>
+          </td>
+          <td class="px-4 py-3">${statusBadge(t.subscriptionStatus)}</td>
+          <td class="px-4 py-3 text-right">
+            <button onclick="openManageModal('${t._id}')"
+              class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-indigo-600 text-white text-xs font-medium transition">
+              Manage
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      mobile.innerHTML = filtered.map(t => `
+        <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white text-sm">${t.companyName}</span>
+            ${statusBadge(t.subscriptionStatus)}
+          </div>
+          <div class="flex items-center justify-between text-slate-400">
+            <span class="font-mono text-amber-400 font-bold">${t.waybillPrefix}</span>
+            <span class="uppercase text-indigo-300">${t.plan?.tier} • UGX ${Number(t.plan?.monthlyFeeUgx || 0).toLocaleString()}</span>
+          </div>
+          <div class="text-slate-300">${t.primaryEmail} • ${t.primaryPhone}</div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-700">
+            <span class="text-slate-400">Stations: ${t.stationCount}/${t.plan?.maxStations} | Staff: ${t.userCount}/${t.plan?.maxUsers}</span>
+            <button onclick="openManageModal('${t._id}')" class="px-3 py-1 rounded bg-indigo-600 text-white font-semibold">Manage</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openManageModal(tenantId) {
+      const t = tenants.find(item => item._id === tenantId);
+      if (!t) return;
+      document.getElementById('manageTenantId').value = t._id;
+      document.getElementById('manageModalTitle').textContent = `Manage: ${t.companyName}`;
+      document.getElementById('manageStatus').value = t.subscriptionStatus;
+      document.getElementById('manageTier').value = t.plan?.tier || 'starter';
+      document.getElementById('manageReason').value = '';
+      document.getElementById('manageModal').classList.remove('hidden');
+    }
+
+    document.getElementById('manageForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('manageTenantId').value;
+      const payload = {
+        subscriptionStatus: document.getElementById('manageStatus').value,
+        planTier: document.getElementById('manageTier').value,
+        reason: document.getElementById('manageReason').value
+      };
+
+      const res = await apiFetch(`/api/super-admin/tenants/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Failed to update client.');
+
+      closeModal('manageModal');
+      await loadTenants();
+    });
+
+    function openProvisionModal() {
+      document.getElementById('provisionModal').classList.remove('hidden');
+    }
+
+    document.getElementById('provisionForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      const res = await apiFetch('https://couriersys.onrender.com/api/onboarding/admin-create', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Provisioning failed.');
+
+      e.target.reset();
+      closeModal('provisionModal');
+      await loadTenants();
+    });
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    loadTenants();
+  </script>
+</body>
+</html>
