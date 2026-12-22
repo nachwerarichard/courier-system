@@ -2965,114 +2965,107 @@ let editingId = null;
  * CREATE: Submit Form to Backend
  */
 document.getElementById('createParcelForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    // 1. Validation: Ensure there is at least one item
-    if (currentConsignment.length === 0) {
-        alert("Please add at least one parcel item to the list before saving.");
-        return;
+  // 1. Validation: Ensure there is at least one item
+  if (currentConsignment.length === 0) {
+    alert('Please add at least one parcel item to the list before saving.');
+    return;
+  }
+
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalBtnText = submitBtn?.innerText;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerText = isEditMode ? 'Updating...' : 'Saving...';
+  }
+
+  try {
+    // 2. Prepare & upsert both customers in parallel via ladeFetch
+    const senderPayload = {
+      full_name: document.getElementById('senderName').value.trim(),
+      phone: document.getElementById('senderPhone').value.trim(),
+      station: document.getElementById('origin').value.trim()
+    };
+
+    const receiverPayload = {
+      full_name: document.getElementById('receiverName').value.trim(),
+      phone: document.getElementById('receiverPhone').value.trim(),
+      station: document.getElementById('destination').value.trim()
+    };
+
+    const [senderData, receiverData] = await Promise.all([
+      ladeFetch('/api/customers', {
+        method: 'POST',
+        body: JSON.stringify(senderPayload)
+      }),
+      ladeFetch('/api/customers', {
+        method: 'POST',
+        body: JSON.stringify(receiverPayload)
+      })
+    ]);
+
+    if (!senderData?._id || !receiverData?._id) {
+      throw new Error('Failed to register customer details.');
     }
 
-    try {
-        // --- NEW CUSTOMER AUTO-SAVE LOGIC ---
-        
-        // Prepare Customer Objects for Upsert
-        const senderPayload = {
-            full_name: document.getElementById('senderName').value,
-            phone: document.getElementById('senderPhone').value,
-            station: document.getElementById('origin').value
-        };
+    // 3. Build parcel payload (backend enforces tenantId & actor from JWT)
+    const parcelData = {
+      sender_id: senderData._id,
+      receiver_id: receiverData._id,
 
-        const receiverPayload = {
-            full_name: document.getElementById('receiverName').value,
-            phone: document.getElementById('receiverPhone').value,
-            station: document.getElementById('destination').value
-        };
+      sender_name: senderData.full_name,
+      sender_phone: senderData.phone,
+      origin: senderData.station,
 
-        // We use Promise.all to save/update both customers simultaneously
-        const [senderRes, receiverRes] = await Promise.all([
-            fetch(`${API_URL}/api/customers`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(senderPayload)
-            }),
-            fetch(`${API_URL}/api/customers`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(receiverPayload)
-            })
-        ]);
+      receiver_name: receiverData.full_name,
+      receiver_phone: receiverData.phone,
+      destination: receiverData.station,
 
-        const senderData = await senderRes.json();
-        const receiverData = await receiverRes.json();
+      items: currentConsignment,
+      total_amount: Number(document.getElementById('totalAmount').value) || 0,
+      amount_paid: Number(document.getElementById('amountPaid').value) || 0,
+      balance: Number(document.getElementById('balance').value) || 0,
+      payment_status: document.getElementById('paymentStatus').value,
+      payment_method: document.getElementById('paymentType').value
+    };
 
-        // Check if customers were saved correctly
-        if (!senderData._id || !receiverData._id) {
-            throw new Error("Failed to register customer details.");
-        }
+    // 4. Create or update waybill via ladeFetch
+    const endpoint = isEditMode ? `/api/parcels/${editingId}` : '/api/parcels';
+    const method = isEditMode ? 'PUT' : 'POST';
 
-        // --- END CUSTOMER LOGIC ---
+    await ladeFetch(endpoint, {
+      method,
+      body: JSON.stringify(parcelData)
+    });
 
-        // 2. Structure the data for the Parcel
-        const parcelData = {
-            // Use the IDs returned from the Customer save
-            sender_id: senderData._id,
-            receiver_id: receiverData._id,
-            
-            sender_name: senderData.full_name,
-            sender_phone: senderData.phone,
-            origin: senderData.station,
-            
-            receiver_name: receiverData.full_name,
-            receiver_phone: receiverData.phone,
-            destination: receiverData.station,
+    alert(isEditMode ? 'Parcel updated successfully!' : 'Parcel added successfully!');
 
-            recorded_by: document.getElementById('staff-name')?.innerText || 'Unknown Clerk',
-            items: currentConsignment, 
-            
-            total_amount: Number(document.getElementById('totalAmount').value),
-            amount_paid: Number(document.getElementById('amountPaid').value),
-            balance: Number(document.getElementById('balance').value),
-            payment_status: document.getElementById('paymentStatus').value,
-            payment_method: document.getElementById('paymentType').value,
-        };
+    // 5. Reset form & state
+    e.target.reset();
+    isEditMode = false;
+    editingId = null;
+    currentConsignment = [];
+    renderParcelList();
 
-        // 3. Determine URL and Method based on mode
-        const url = isEditMode ? `${API_URL}/api/parcels/${editingId}` : `${API_URL}/api/parcels`;
-        const method = isEditMode ? 'PUT' : 'POST';
+    document.getElementById('sender_client_id').value = '';
+    document.getElementById('receiver_client_id').value = '';
 
-        const response = await fetch(url, {
-            method: method,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(parcelData)
-        });
-
-        if (response.ok) {
-            alert(isEditMode ? "Parcel updated successfully!" : "Parcel added successfully!");
-            document.getElementById('createParcelForm').reset();
-            // Cleanup
-            isEditMode = false;
-            editingId = null;
-            currentConsignment = [];
-            renderParcelList();
-            
-            // Reset IDs
-            document.getElementById('sender_client_id').value = "";
-            document.getElementById('receiver_client_id').value = "";
-            
-            document.getElementById('createParcelForm').reset();
-            hideModal('parcel-modal');
-            fetchParcels(); 
-            loadFormOptions(); 
-            loadAuditLogs();
-        } else {
-            const errorData = await response.json();
-            alert("Error: " + (errorData.error || "Unknown error"));
-        }
-    } catch (err) {
-        console.error("Error saving:", err);
-        alert("An error occurred: " + err.message);
+    hideModal('parcel-modal');
+    await Promise.all([
+      fetchParcels(),
+      loadFormOptions(),
+      typeof loadAuditLogs === 'function' ? loadAuditLogs() : Promise.resolve()
+    ]);
+  } catch (err) {
+    console.error('Error saving:', err);
+    alert('An error occurred: ' + err.message);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerText = originalBtnText || 'Save Waybill';
     }
+  }
 });
         function openNewParcelModal() {
     isEditMode = false;
@@ -3368,31 +3361,36 @@ function hideModal(modalId) {
         
 
 async function loadFormOptions() {
-    try {
-        const response = await fetch(`${API_URL}/api/customers`);
-        const customers = await response.json();
+  try {
+    const customers = await ladeFetch('/api/customers');
+    if (!Array.isArray(customers)) return;
 
-        const senderList = document.getElementById('senderList');
-        const receiverList = document.getElementById('receiverList');
-        
-        senderList.innerHTML = "";
-        receiverList.innerHTML = "";
+    const senderList = document.getElementById('senderList');
+    const receiverList = document.getElementById('receiverList');
+    if (!senderList || !receiverList) return;
 
-        customers.forEach(person => {
-            // Include phone in the value so the user can search by either
-            const entryValue = `${person.full_name} (${person.phone})`;
-            
-            const opt = document.createElement('option');
-            opt.value = entryValue; 
-            opt.dataset.name = person.full_name;
-            opt.dataset.phone = person.phone;
-            opt.dataset.id = person._id;
-            opt.dataset.station = person.station;
+    const senderFrag = document.createDocumentFragment();
+    const receiverFrag = document.createDocumentFragment();
 
-            senderList.appendChild(opt.cloneNode(true));
-            receiverList.appendChild(opt);
-        });
-    } catch (err) { console.error(err); }
+    customers.forEach(person => {
+      const entryValue = `${person.full_name} (${person.phone})`;
+
+      const opt = document.createElement('option');
+      opt.value = entryValue;
+      opt.dataset.name = person.full_name || '';
+      opt.dataset.phone = person.phone || '';
+      opt.dataset.id = person._id || '';
+      opt.dataset.station = person.station || '';
+
+      senderFrag.appendChild(opt.cloneNode(true));
+      receiverFrag.appendChild(opt);
+    });
+
+    senderList.replaceChildren(senderFrag);
+    receiverList.replaceChildren(receiverFrag);
+  } catch (err) {
+    console.error('Failed to load customer options:', err);
+  }
 }
 // --- RECEIVER SELECTION ---
 document.getElementById('receiverName').addEventListener('input', function(e) {
@@ -3583,40 +3581,50 @@ window.onclick = function(event) {
 }
         
 
-        async function refreshCustomerTable() {
-    try {
-        const response = await fetch(`${API_URL}/api/customers`);
-        const customers = await response.json();
-        const tableBody = document.getElementById('customerTableBody');
-        
-        tableBody.innerHTML = ""; // Clear current rows
-
-        customers.forEach(customer => {
-const row = `
-    <tr class="border-b hover:bg-gray-50 transition">
-        <td class="p-3 font-medium text-gray-800">${customer.full_name}</td>
-        <td class="p-3 text-gray-600">${customer.phone}</td>
-        <td class="p-3 text-gray-600">${customer.id_number || 'N/A'}</td>
-        <td class="p-3">
-            <span class="px-2 py-1 rounded-full text-xs font-semibold ${
-                customer.station === 'Kampala' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'
-            }">
-                ${customer.station}
-            </span>
-        </td>
-        <td class="p-3 text-right">
-            <button onclick="editCustomer('${customer._id}')" class="text-blue-600 hover:underline mr-2">Edit</button>
-            <button onclick="deleteCustomer('${customer._id}')" class="text-red-600 hover:underline">Delete</button>
-        </td>
-    </tr>
-`;
-            tableBody.insertAdjacentHTML('beforeend', row);
-        });
-    } catch (err) {
-        console.error("Failed to load table:", err);
-    }
+function getStationBadgeClass(station) {
+  const normalized = String(station || '').toLowerCase();
+  if (normalized.includes('kampala')) return 'bg-green-100 text-green-700';
+  if (normalized.includes('mbale')) return 'bg-blue-100 text-blue-700';
+  return 'bg-indigo-100 text-indigo-700';
 }
 
+async function refreshCustomerTable() {
+  try {
+    const customers = await ladeFetch('/api/customers');
+    const tableBody = document.getElementById('customerTableBody');
+    if (!tableBody) return;
+
+    if (!Array.isArray(customers) || customers.length === 0) {
+      tableBody.innerHTML = `
+        <tr>
+          <td colspan="5" class="p-4 text-center text-gray-500">No customers found for this company.</td>
+        </tr>
+      `;
+      return;
+    }
+
+    const rowsHtml = customers.map(customer => `
+      <tr class="border-b hover:bg-gray-50 transition">
+        <td class="p-3 font-medium text-gray-800">${customer.full_name || ''}</td>
+        <td class="p-3 text-gray-600">${customer.phone || ''}</td>
+        <td class="p-3 text-gray-600">${customer.id_number || 'N/A'}</td>
+        <td class="p-3">
+          <span class="px-2 py-1 rounded-full text-xs font-semibold ${getStationBadgeClass(customer.station)}">
+            ${customer.station || 'Unassigned'}
+          </span>
+        </td>
+        <td class="p-3 text-right">
+          <button onclick="editCustomer('${customer._id}')" class="text-blue-600 hover:underline mr-2">Edit</button>
+          <button onclick="deleteCustomer('${customer._id}')" class="text-red-600 hover:underline">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+
+    tableBody.innerHTML = rowsHtml;
+  } catch (err) {
+    console.error('Failed to load table:', err);
+  }
+}
 // Simple search filter function
 
 function filterTble() {
@@ -3636,102 +3644,108 @@ function filterTble() {
 // Initial load
 refreshCustomerTable();
 
-        async function deleteCustomer(id) {
-    if (confirm("Are you sure you want to delete this customer? This will not delete their past parcels.")) {
-        try {
-            const response = await fetch(`${API_URL}/api/customers/${id}`, {
-                method: 'DELETE'
-            });
+       async function deleteCustomer(id) {
+  if (!confirm('Are you sure you want to delete this customer? This will not delete their past parcels.')) {
+    return;
+  }
 
-            if (response.ok) {
-                // Refresh both the table and the datalists on the booking form
-                refreshCustomerTable();
-                loadFormOptions();
-            } else {
-                alert("Failed to delete customer");
-            }
-        } catch (err) {
-            console.error("Error deleting:", err);
-        }
-    }
+  try {
+    await ladeFetch(`/api/customers/${id}`, {
+      method: 'DELETE'
+    });
+
+    // Refresh both the table and the datalists on the booking form
+    await Promise.all([
+      refreshCustomerTable(),
+      loadFormOptions()
+    ]);
+  } catch (err) {
+    console.error('Error deleting:', err);
+    alert(err.message || 'Failed to delete customer.');
+  }
 }
-        // 1. Ensure API_URL is accessible
-//const API_URL = "http://your-backend-url.com"; // Replace with your actual URL
 
-// 2. Attach to window so the HTML onclick can find it
 window.editCustomer = async function(id) {
-    try {
-        console.log("Fetching customer details for ID:", id);
-        
-        const response = await fetch(`${API_URL}/api/customers/${id}`);
-        
-        if (!response.ok) {
-            throw new Error(`Failed to fetch: ${response.statusText}`);
-        }
+  try {
+    const customer = await ladeFetch(`/api/customers/${id}`);
 
-        const customer = await response.json();
-        
-        // Handle cases where the backend nests data like { data: { ... } }
-        const data = customer.data || customer;
-
-        // 3. Open the modal
-        const modal = document.getElementById('userModal');
-        const title = document.getElementById('modalTitle');
-        
-        if (modal) modal.classList.remove('hidden');
-        if (title) title.innerText = "Edit Customer Details";
-        
-        // 4. Fill the fields (Added optional chaining and defaults to prevent errors)
-        document.getElementById('usermodalCustomerId').value = data._id || "";
-        document.getElementById('usermodalFullName').value = data.full_name || "";
-        document.getElementById('usermodalPhone').value = data.phone || "";
-        document.getElementById('usermodalID').value = data.id_number || "";
-        document.getElementById('usermodalStation').value = data.station || "";
-
-        console.log("Modal populated successfully");
-
-    } catch (err) {
-        console.error("Edit Error:", err);
-        alert("Error fetching customer data. Please check the console.");
+    // Handle cases where the backend nests data like { data: { ... } }
+    const data = customer?.data || customer;
+    if (!data) {
+      throw new Error('Customer record not found.');
     }
-};
-        document.getElementById('quickUserForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    
-    const customerId = document.getElementById('usermodalCustomerId').value;
-    const userData = {
-        full_name: document.getElementById('usermodalFullName').value,
-        phone: document.getElementById('usermodalPhone').value,
-        id_number: document.getElementById('usermodalID').value,
-        station: document.getElementById('usermodalStation').value,
-                    recorded_by: document.getElementById('staff-name')?.innerText || 'Unknown Clerk',
 
+    const modal = document.getElementById('userModal');
+    const title = document.getElementById('modalTitle');
+
+    if (modal) modal.classList.remove('hidden');
+    if (title) title.innerText = 'Edit Customer Details';
+
+    const setVal = (elementId, value) => {
+      const el = document.getElementById(elementId);
+      if (el) el.value = value ?? '';
     };
 
-    // Determine if we are Updating (PUT) or Creating (POST)
-    const method = customerId ? 'PUT' : 'POST';
-    const url = customerId ? `${API_URL}/api/customers/${customerId}` : `${API_URL}/api/customers`;
+    setVal('usermodalCustomerId', data._id);
+    setVal('usermodalFullName', data.full_name);
+    setVal('usermodalPhone', data.phone);
+    setVal('usermodalID', data.id_number);
+    setVal('usermodalStation', data.station);
+  } catch (err) {
+    console.error('Edit Error:', err);
+    alert(err.message || 'Error fetching customer data. Please check the console.');
+  }
+};
+       document.getElementById('quickUserForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
 
-    try {
-        const response = await fetch(url, {
-            method: method,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(userData)
-        });
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalText = submitBtn?.innerText;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerText = 'Saving...';
+  }
 
-        if (response.ok) {
-            // Refresh everything
-            await loadFormOptions(); 
-            if (typeof refreshCustomerTable === "function") refreshCustomerTable();
-            
-            document.getElementById('usermodalCustomerId').value = ""; // Clear the ID
-            loadAuditLogs();
-        }
-            closeUserModal()
-    } catch (err) {
-        console.error("Save failed:", err);
+  const customerId = document.getElementById('usermodalCustomerId')?.value.trim();
+  const userData = {
+    full_name: document.getElementById('usermodalFullName').value.trim(),
+    phone: document.getElementById('usermodalPhone').value.trim(),
+    id_number: document.getElementById('usermodalID').value.trim(),
+    station: document.getElementById('usermodalStation').value.trim()
+  };
+
+  const method = customerId ? 'PUT' : 'POST';
+  const endpoint = customerId ? `/api/customers/${customerId}` : '/api/customers';
+
+  try {
+    await ladeFetch(endpoint, {
+      method,
+      body: JSON.stringify(userData)
+    });
+
+    await Promise.all([
+      typeof loadFormOptions === 'function' ? loadFormOptions() : Promise.resolve(),
+      typeof refreshCustomerTable === 'function' ? refreshCustomerTable() : Promise.resolve(),
+      typeof loadAuditLogs === 'function' ? loadAuditLogs() : Promise.resolve()
+    ]);
+
+    const idInput = document.getElementById('usermodalCustomerId');
+    if (idInput) idInput.value = '';
+    e.target.reset();
+
+    if (typeof closeUserModal === 'function') {
+      closeUserModal();
     }
-});  
+  } catch (err) {
+    console.error('Save failed:', err);
+    alert(err.message || 'Failed to save customer.');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerText = originalText || 'Save';
+    }
+  }
+});
 let currentConsignment = [];
 
 function addParcelToList() {
@@ -4670,30 +4684,33 @@ document.addEventListener('click', (e) => {
 });
 
 async function refreshCustomerTabl() {
-    try {
-        const response = await fetch(`${API_URL}/api/customers`);
-        const customers = await response.json();
-        const tableBody = document.getElementById('customerTableBody');
+  try {
+    const customers = await ladeFetch('/api/customers');
+    const tableBody = document.getElementById('customerTableBody');
+    if (!tableBody) return;
 
-        tableBody.innerHTML = "";
-
-        customers.forEach(customer => {
-            const row = `
-                <tr>
-                    <td>${customer.full_name}</td>
-                    <td>${customer.phone}</td>
-                    <td>${customer.id_number || 'N/A'}</td>
-                    <td>${customer.station}</td>
-                    <td>Actions</td>
-                </tr>
-            `;
-            tableBody.insertAdjacentHTML('beforeend', row);
-        });
-    } catch (err) {
-        console.error("Failed to load table:", err);
+    if (!Array.isArray(customers) || customers.length === 0) {
+      tableBody.innerHTML = `
+        <tr>
+          <td colspan="5">No customers found.</td>
+        </tr>
+      `;
+      return;
     }
-}
 
+    tableBody.innerHTML = customers.map(customer => `
+      <tr>
+        <td>${customer.full_name || ''}</td>
+        <td>${customer.phone || ''}</td>
+        <td>${customer.id_number || 'N/A'}</td>
+        <td>${customer.station || ''}</td>
+        <td>Actions</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.error('Failed to load table:', err);
+  }
+}
 function filterCustomers() {
     const input = document.getElementById("customerSearch");
     const filter = input.value.toLowerCase();
