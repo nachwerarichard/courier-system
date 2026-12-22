@@ -1917,114 +1917,134 @@ function showSection(sectionId, clickedLink) {
 
 
         // --- STAFF MANAGEMENT ---
-        async function loadUsers() {
-            try {
-                const res = await fetch(`${API_URL}/users`);
-                const users = await res.json();
-                state.users = users;
-                const tbody = document.getElementById('userTableBody');
-                tbody.innerHTML = users.map(u => `
-                    <tr class="hover:bg-gray-50">
-                        <td class="p-4 font-bold text-slate-700">${u.full_name}</td>
-                        <td class="p-4"><span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-[10px] font-bold uppercase">${u.role}</span></td>
-                        <td class="p-4 text-sm">${u.station}</td>
-                        <td class="p-4 text-sm text-gray-500">${u.email}</td>
-                        <td class="p-4 text-right relative">
-    <button onclick="toggleUserMenu(event, '${u._id}')" class="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-        <i class="fa-solid fa-ellipsis-vertical"></i>
-    </button>
+async function loadUsers() {
+  try {
+    const users = await ladeFetch('/users');
+    if (!Array.isArray(users)) return;
 
-    <div id="user-menu-${u._id}" class="hidden absolute right-4 mt-2 w-40 bg-white border border-slate-200 shadow-xl rounded-lg z-[100] py-1 text-left">
-    
-    ${u.isActive !== false ? `
-        <button onclick="handleDeactivate(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2">
-            <i class="fa-solid fa-user-slash w-4"></i> Deactivate User
-        </button>
-    ` : `
-        <button onclick="handleReactivate(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-green-600 hover:bg-green-50 flex items-center gap-2">
-            <i class="fa-solid fa-user-check w-4"></i> Reactivate User
-        </button>
-    `}
+    state.users = users;
+    const tbody = document.getElementById('userTableBody');
+    if (!tbody) return;
 
-    <button onclick="editUser(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-2">
-        <i class="fa-solid fa-user-pen w-4"></i> Edit User
-    </button>
-    
-    <button onclick="transferUser(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-2">
-    <i class="fa-solid fa-right-left w-4"></i> Transfer User
-</button>
-</div>
-</td>
-                    </tr>
-                `).join('');
-            } catch (err) { console.error(err); }
-        }
+    if (users.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" class="p-6 text-center text-sm text-gray-500">No staff members found for this workspace.</td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = users.map(u => `
+      <tr class="hover:bg-gray-50">
+        <td class="p-4 font-bold text-slate-700">${u.full_name || ''}</td>
+        <td class="p-4">
+          <span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-[10px] font-bold uppercase">${u.role || ''}</span>
+        </td>
+        <td class="p-4 text-sm">${u.station || ''}</td>
+        <td class="p-4 text-sm text-gray-500">${u.email || ''}</td>
+        <td class="p-4 text-right relative">
+          <button onclick="toggleUserMenu(event, '${u._id}')" class="p-2 text-slate-400 hover:text-slate-600 transition-colors">
+            <i class="fa-solid fa-ellipsis-vertical"></i>
+          </button>
+
+          <div id="user-menu-${u._id}" class="hidden absolute right-4 mt-2 w-40 bg-white border border-slate-200 shadow-xl rounded-lg z-[100] py-1 text-left">
+            ${u.isActive !== false ? `
+              <button onclick="handleDeactivate(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2">
+                <i class="fa-solid fa-user-slash w-4"></i> Deactivate User
+              </button>
+            ` : `
+              <button onclick="handleReactivate(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-green-600 hover:bg-green-50 flex items-center gap-2">
+                <i class="fa-solid fa-user-check w-4"></i> Reactivate User
+              </button>
+            `}
+
+            <button onclick="editUser(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-2">
+              <i class="fa-solid fa-user-pen w-4"></i> Edit User
+            </button>
+
+            <button onclick="transferUser(event, '${u._id}')" class="w-full px-4 py-2 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-2">
+              <i class="fa-solid fa-right-left w-4"></i> Transfer User
+            </button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.error('Failed to load users:', err);
+  }
+}
 
 document.getElementById('staffForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    // 1. Determine if we are editing or creating
-    const editingId = e.target.dataset.editingId; 
-    const isEdit = !!editingId;
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalBtnText = submitBtn?.innerText;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerText = 'Saving...';
+  }
 
-    // 2. Build the data object
-    const data = {
-        full_name: document.getElementById('staffName').value,
-        email: document.getElementById('staffEmail').value,
-        role: document.getElementById('staffRole').value,
-        station: document.getElementById('staffStation').value,
-        recorded_by: document.getElementById('staff-name')?.innerText || 'Unknown Clerk',
+  const editingId = e.target.dataset.editingId;
+  const isEdit = Boolean(editingId);
 
-    };
+  const payload = {
+    full_name: document.getElementById('staffName').value.trim(),
+    email: document.getElementById('staffEmail').value.trim(),
+    role: document.getElementById('staffRole').value,
+    station: document.getElementById('staffStation').value.trim()
+  };
 
-    // Only include password if it's a new user or if the field isn't empty
-    const password = document.getElementById('staffPass').value;
-    if (password) {
-        data.password = password;
+  const password = document.getElementById('staffPass')?.value;
+  if (password) {
+    payload.password = password;
+  }
+
+  const endpoint = isEdit ? `/api/users/${editingId}` : '/register';
+  const method = isEdit ? 'PUT' : 'POST';
+
+  try {
+    await ladeFetch(endpoint, {
+      method,
+      body: JSON.stringify(payload)
+    });
+
+    alert(isEdit ? 'Staff Updated!' : 'Staff Registered!');
+
+    if (typeof hideModal === 'function') hideModal('staffModal');
+    await loadUsers();
+
+    e.target.reset();
+    delete e.target.dataset.editingId;
+
+    const passInput = document.getElementById('staffPass');
+    if (passInput) passInput.required = true;
+
+    const modalHeading = document.querySelector('#staffModal h2');
+    if (modalHeading) modalHeading.innerText = 'Register New Staff';
+    if (submitBtn) submitBtn.innerText = 'Save Staff Member';
+  } catch (err) {
+    console.error('Save staff error:', err);
+    alert('Error: ' + (err.message || 'Could not save user'));
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerText = originalBtnText || 'Save Staff Member';
     }
-
-    // 3. Configure the Request (Dynamic URL and Method)
-    // Change this line in your submit listener:
-    const url = isEdit ? `${API_URL}/api/users/${editingId}` : `${API_URL}/register`;
-    const method = isEdit ? 'PUT' : 'POST';
-
-    try {
-        const res = await fetch(url, {
-            method: method,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data)
-        });
-
-        if (res.ok) {
-            alert(isEdit ? "Staff Updated!" : "Staff Registered!");
-            
-            // 4. Cleanup
-            hideModal('staffModal');
-            loadUsers();
-            
-            // Reset form and remove the editing ID so the next "Add" isn't treated as an "Edit"
-            e.target.reset();
-            delete e.target.dataset.editingId;
-            
-            // Restore password requirement for next time
-            document.getElementById('staffPass').required = true;
-            document.querySelector('#staffModal h2').innerText = "Register New Staff";
-            document.querySelector('#staffForm button[type="submit"]').innerText = "Save Staff Member";
-        } else {
-            const errorData = await res.json();
-            alert("Error: " + (errorData.message || "Could not save user"));
-        }
-    } catch (err) { 
-        console.error(err);
-        alert("Network error saving staff"); 
-    }
+  }
 });
 
-        async function deleteUser(id) {
-            if(!confirm("Delete this staff member?")) return;
-            await fetch(`${API_URL}/users/${id}`, { method: 'DELETE' });
-            loadUsers();
-        }
+async function deleteUser(id) {
+  if (!confirm('Delete this staff member?')) return;
+
+  try {
+    await ladeFetch(`/users/${id}`, { method: 'DELETE' });
+    await loadUsers();
+  } catch (err) {
+    console.error('Delete user error:', err);
+    alert('Error: ' + (err.message || 'Could not delete user'));
+  }
+}
 
         // --- PARCEL LOGIC ---
         function renderParcels() {
@@ -4308,34 +4328,45 @@ window.toggleUserMenu = function(event, id) {
     document.addEventListener('click', closeMenu);
 };
 // 2. Deactivate Function
-window.handleDeactivate = async function(id) {
-    if(event) event.stopPropagation();
-    document.querySelectorAll('[id^="user-menu-"]').forEach(m => m.classList.add('hidden'));
-    if (!confirm("Are you sure you want to deactivate this user? They will no longer be able to log in.")) return;
-    
-    try {
-        const response = await fetch(`${API_URL}/users/${id}/deactivate`, { method: 'PATCH' });
-        if (response.ok) {
-            alert("User deactivated.");
-            fetchUsers(); // Refresh your table
-        }
-    } catch (err) { console.error(err); }
+async function refreshUserTable() {
+  if (typeof loadUsers === 'function') {
+    await loadUsers();
+  } else if (typeof fetchUsers === 'function') {
+    await fetchUsers();
+  }
+}
+
+window.handleDeactivate = async function(event, id) {
+  if (event) event.stopPropagation();
+  document.querySelectorAll('[id^="user-menu-"]').forEach(m => m.classList.add('hidden'));
+
+  if (!confirm('Are you sure you want to deactivate this user? They will no longer be able to log in.')) {
+    return;
+  }
+
+  try {
+    await ladeFetch(`/users/${id}/deactivate`, { method: 'PATCH' });
+    alert('User deactivated.');
+    await refreshUserTable();
+  } catch (err) {
+    console.error('Deactivate error:', err);
+    alert(err.message || 'Failed to deactivate user.');
+  }
 };
 
-// 3. Reactivate Function
-window.handleReactivate = async function(id) {
-    if(event) event.stopPropagation();
-    document.querySelectorAll('[id^="user-menu-"]').forEach(m => m.classList.add('hidden'));
-    
-    try {
-        const response = await fetch(`${API_URL}/users/${id}/reactivate`, { method: 'PATCH' });
-        if (response.ok) {
-            alert("User reactivated successfully!");
-            fetchUsers(); // Refresh your table
-        }
-    } catch (err) { console.error(err); }
-};
+window.handleReactivate = async function(event, id) {
+  if (event) event.stopPropagation();
+  document.querySelectorAll('[id^="user-menu-"]').forEach(m => m.classList.add('hidden'));
 
+  try {
+    await ladeFetch(`/users/${id}/reactivate`, { method: 'PATCH' });
+    alert('User reactivated successfully!');
+    await refreshUserTable();
+  } catch (err) {
+    console.error('Reactivate error:', err);
+    alert(err.message || 'Failed to reactivate user.');
+  }
+};
         window.renderPaymentsTable = function() {
     const tableBody = document.getElementById('payments-table-body');
     if (!tableBody) return;
@@ -4846,45 +4877,43 @@ const submenuHTML = `
         
 
 async function confirmTransfer(event, userId, newStation) {
-    if (event) event.stopPropagation();
-    
-    if(!confirm(`Transfer user to ${newStation}?`)) return;
+  if (event) event.stopPropagation();
 
-    // Get your token (change 'token' to whatever key you use)
-    const token = localStorage.getItem('token'); 
-                const closeAllMenus = () => {
-        document.querySelectorAll('[id^="user-menu-"]').forEach(m => m.classList.add('hidden'));
-    };
+  if (!confirm(`Transfer user to ${newStation}?`)) return;
 
-    try {
-        const res = await fetch(`${API_URL}/api/users/${userId}/transfer`, {
-            method: 'PATCH',
-            headers: { 
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}` // ADD THIS LINE
-            },
-            body: JSON.stringify({ station: newStation })
-        });
+  const closeAllMenus = () => {
+    document.querySelectorAll('[id^="user-menu-"]').forEach(m => m.classList.add('hidden'));
+  };
 
-        if (res.ok) {
-            alert("Transfer Successful!");
-            closeAllMenus();
-        } else if (res.status === 401 || res.status === 403) {
-            alert("Session expired. Please log in again.");
-            window.location.href = 'login.html';
-        } else {
-            const errorData = await res.json();
-            alert(`Error: ${errorData.error}`);
-            closeAllMenus();
-        }
-    } catch (err) {
-        console.error(err);
-        alert("Network error during transfer");
-        closeAllMenus();
+  try {
+    await ladeFetch(`/api/users/${userId}/transfer`, {
+      method: 'PATCH',
+      body: JSON.stringify({ station: newStation })
+    });
+
+    alert('Transfer Successful!');
+    closeAllMenus();
+
+    if (typeof loadUsers === 'function') {
+      await loadUsers();
+    } else if (typeof fetchUsers === 'function') {
+      await fetchUsers();
     }
+  } catch (err) {
+    console.error('Transfer error:', err);
+    closeAllMenus();
+
+    if (err.status === 401 || err.status === 403) {
+      alert(err.message || 'Session expired or unauthorized. Please log in again.');
+      if (err.status === 403) {
+        window.location.href = 'login.html';
+      }
+      return;
+    }
+
+    alert(`Error: ${err.message || 'Transfer failed.'}`);
+  }
 }
-
-
 // Function to close the modal
 function closeModal() {
     const modal = document.getElementById('bookingModal');
