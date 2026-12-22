@@ -1737,6 +1737,53 @@
 
 </div>
     <script>
+
+        const API_BASE = 'https://couriersys.onrender.com';
+
+async function ladeFetch(endpoint, options = {}) {
+  const token = localStorage.getItem('lade_token');
+
+  const headers = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers
+  };
+
+  // Only set JSON Content-Type when sending a non-FormData body
+  const isFormData = options.body instanceof FormData;
+  if (options.body && !isFormData && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers
+  });
+
+  // Parse JSON safely (handles empty 204 or non-JSON error responses)
+  const contentType = res.headers.get('content-type') || '';
+  const data = contentType.includes('application/json')
+    ? await res.json()
+    : await res.text();
+
+  if (res.status === 401) {
+    localStorage.removeItem('lade_token');
+    localStorage.removeItem('lade_tenant');
+    localStorage.removeItem('lade_user');
+    if (typeof showLoginOverlay === 'function') {
+      showLoginOverlay('Session expired. Please sign in again.');
+    }
+  }
+
+  if (!res.ok) {
+    const message = (typeof data === 'object' && (data.error || data.message)) || `Request failed (${res.status})`;
+    const err = new Error(message);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+
+  return data;
+}
                 let allLogs = []; // Global store for filtering
         let state = {
     currentUser: null,
