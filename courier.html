@@ -4934,27 +4934,34 @@ window.onclick = function(event) {
 }
 
 let myChart;
-    const Bookingsurl = 'https://couriersys.onrender.com/api/bookings';
 const bookingForm = document.getElementById('bookingForm');
 const modal = document.getElementById('bookingModal');
 
-// 1. Fetch and Display Data
+// 1. Fetch and Display Data (Tenant-Scoped via ladeFetch)
 async function fetchBookings() {
-    const response = await fetch(Bookingsurl);
-    const bookings = await response.json();
-    updateDashboardbookingStats(bookings);
+  try {
+    const data = await ladeFetch('/api/bookings');
+    const bookings = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+
+    if (typeof updateDashboardbookingStats === 'function') {
+      updateDashboardbookingStats(bookings);
+    }
 
     const table1 = document.getElementById('bookingsTableBody');
     const table2 = document.getElementById('dashboardbookingTableBody');
 
-    // Generate HTML for Table 1 (Prefix: t1)
-    if(table1) table1.innerHTML = bookings.map(b => generateRowHtml(b, 't1')).join('');
-    
-    // Generate HTML for Table 2 (Prefix: t2)
-    if(table2) table2.innerHTML = bookings.map(b => generateRowHtml(b, 't2')).join('');
-    runBookingFilter();
-    runDBookingFilter();
+    if (table1) {
+      table1.innerHTML = bookings.map(b => generateRowHtml(b, 't1')).join('');
+    }
+    if (table2) {
+      table2.innerHTML = bookings.map(b => generateRowHtml(b, 't2')).join('');
+    }
 
+    if (typeof runBookingFilter === 'function') runBookingFilter();
+    if (typeof runDBookingFilter === 'function') runDBookingFilter();
+  } catch (err) {
+    console.error('Failed to fetch bookings:', err);
+  }
 }
         // This connects to the 'onclick' in your clear button in the HTML
 function clearSearch() {
