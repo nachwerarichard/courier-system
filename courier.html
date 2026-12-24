@@ -5324,113 +5324,129 @@ reportInputs.forEach(id => {
 });
 
 async function runBookingReport() {
-    console.log("Report function triggered");
+  console.log('Report function triggered');
 
-    try {
-        const response = await fetch(Bookingsurl);
-        const allBookings = await response.json();
+  try {
+    const data = await ladeFetch('/api/bookings');
+    const allBookings = Array.isArray(data)
+      ? data
+      : (Array.isArray(data?.data) ? data.data : []);
 
-        console.log("Data received:", allBookings[0]);
+    console.log('Data received:', allBookings[0]);
 
-        // Get Filter Values
-        const fromDate = document.getElementById('bookingreportFrom').value;
-        const toDate = document.getElementById('bookingreportTo').value;
-        const station = document.getElementById('bookingreportStation').value;
-        const status = document.getElementById('bookingreportStatus').value;
-        const payMethod = document.getElementById('bookingreportPaymentType').value;
-        const search = document.getElementById('bookingreportSearch').value.toLowerCase();
+    // Get Filter Values safely
+    const fromDate = document.getElementById('bookingreportFrom')?.value || '';
+    const toDate = document.getElementById('bookingreportTo')?.value || '';
+    const station = document.getElementById('bookingreportStation')?.value || '';
+    const status = document.getElementById('bookingreportStatus')?.value || '';
+    const payMethod = document.getElementById('bookingreportPaymentType')?.value || '';
+    const search = (document.getElementById('bookingreportSearch')?.value || '').toLowerCase().trim();
 
-        // 1️⃣ Safe Filtering Logic
-        const filtered = allBookings.filter(b => {
+    // 1. Safe Filtering Logic
+    const filtered = allBookings.filter(b => {
+      const rawDate = b.createdAt || b.bookingDate;
+      if (!rawDate) return false;
 
-            // Support both createdAt and old bookingDate
-            const rawDate = b.createdAt || b.bookingDate;
-            if (!rawDate) return false;
+      const dateObj = new Date(rawDate);
+      if (isNaN(dateObj.getTime())) return false;
 
-            const dateObj = new Date(rawDate);
-            if (isNaN(dateObj.getTime())) return false;
+      const bDate = dateObj.toISOString().split('T')[0];
 
-            // Format as YYYY-MM-DD safely
-            const bDate = dateObj.toISOString().split('T')[0];
+      const matchDate =
+        (!fromDate || bDate >= fromDate) &&
+        (!toDate || bDate <= toDate);
 
-            const matchDate =
-                (!fromDate || bDate >= fromDate) &&
-                (!toDate || bDate <= toDate);
+      const matchStation =
+        !station ||
+        b.origin === station ||
+        b.destination === station;
 
-            const matchStation =
-                !station ||
-                b.origin === station ||
-                b.destination === station;
+      const matchStatus =
+        !status ||
+        b.status === status;
 
-            const matchStatus =
-                !status ||
-                b.status === status;
+      const matchPay =
+        !payMethod ||
+        b.paymentMethod === payMethod;
 
-            const matchPay =
-                !payMethod ||
-                b.paymentMethod === payMethod;
+      const matchSearch =
+        !search ||
+        (b.fullName && b.fullName.toLowerCase().includes(search)) ||
+        (b.phone && b.phone.toLowerCase().includes(search));
 
-            const matchSearch =
-                !search ||
-                (b.fullName && b.fullName.toLowerCase().includes(search));
+      return matchDate && matchStation && matchStatus && matchPay && matchSearch;
+    });
 
-            return matchDate && matchStation && matchStatus && matchPay && matchSearch;
-        });
+    // 2. Update Summary Cards
+    let totalRev = 0;
+    let travelledCount = 0;
 
-        // 2️⃣ Update Summary Cards
-        let totalRev = 0;
-        let travelledCount = 0;
+    filtered.forEach(b => {
+      totalRev += Number(b.amountPaid || 0);
+      if (b.status === 'Travelled') travelledCount++;
+    });
 
-        filtered.forEach(b => {
-            totalRev += Number(b.amountPaid || 0);
-            if (b.status === 'Travelled') travelledCount++;
-        });
+    const totalBookingsEl = document.getElementById('bookingreport-total-bookings');
+    const totalTravelledEl = document.getElementById('bookingreport-total-travelled');
+    const totalRevenueEl = document.getElementById('bookingreport-total-revenue');
 
-        document.getElementById('bookingreport-total-bookings').innerText = filtered.length;
-        document.getElementById('bookingreport-total-travelled').innerText = travelledCount;
-        document.getElementById('bookingreport-total-revenue').innerText =
-            new Intl.NumberFormat('en-UG', {
-                style: 'currency',
-                currency: 'UGX',
-                maximumFractionDigits: 0
-            }).format(totalRev);
-
-        // 3️⃣ Update Table Safely
-        const tableBody = document.getElementById('bookingreports-table-body');
-
-        tableBody.innerHTML = filtered.map(b => {
-
-            const rawDate = b.createdAt || b.bookingDate;
-            const safeDate = rawDate && !isNaN(new Date(rawDate))
-                ? new Date(rawDate).toLocaleDateString()
-                : '—';
-
-            return `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="p-4 text-slate-600">${safeDate}</td>
-                    <td class="p-4 font-bold text-slate-800">${b.fullName || ''}</td>
-                    <td class="p-4 text-slate-600">${b.origin || ''} → ${b.destination || ''}</td>
-                    <td class="p-4 text-slate-600">${b.departureTime || ''}</td>
-                    <td class="p-4">
-                        <span class="px-2 py-1 rounded-full text-[10px] font-bold uppercase ${getStatusClass(b.status)}">
-                            ${b.status || ''}
-                        </span>
-                    </td>
-                    <td class="p-4 font-bold text-slate-700">
-                        ${Number(b.amountPaid || 0).toLocaleString()}
-                    </td>
-                    <td class="p-4 text-slate-500 capitalize">
-                        ${b.paymentMethod || ''}
-                    </td>
-                </tr>
-            `;
-        }).join('');
-
-    } catch (err) {
-        console.error("Report Error:", err);
+    if (totalBookingsEl) totalBookingsEl.innerText = filtered.length;
+    if (totalTravelledEl) totalTravelledEl.innerText = travelledCount;
+    if (totalRevenueEl) {
+      totalRevenueEl.innerText = new Intl.NumberFormat('en-UG', {
+        style: 'currency',
+        currency: 'UGX',
+        maximumFractionDigits: 0
+      }).format(totalRev);
     }
-}
 
+    // 3. Update Table Safely
+    const tableBody = document.getElementById('bookingreports-table-body');
+    if (!tableBody) return;
+
+    if (filtered.length === 0) {
+      tableBody.innerHTML = `
+        <tr>
+          <td colspan="7" class="p-8 text-center text-slate-400 italic">
+            No bookings found for the selected filters.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    const statusClassFn = typeof getStatusClass === 'function' ? getStatusClass : () => '';
+
+    tableBody.innerHTML = filtered.map(b => {
+      const rawDate = b.createdAt || b.bookingDate;
+      const safeDate = rawDate && !isNaN(new Date(rawDate).getTime())
+        ? new Date(rawDate).toLocaleDateString()
+        : '—';
+
+      return `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="p-4 text-slate-600">${safeDate}</td>
+          <td class="p-4 font-bold text-slate-800">${b.fullName || ''}</td>
+          <td class="p-4 text-slate-600">${b.origin || ''} -> ${b.destination || ''}</td>
+          <td class="p-4 text-slate-600">${b.departureTime || ''}</td>
+          <td class="p-4">
+            <span class="px-2 py-1 rounded-full text-[10px] font-bold uppercase ${statusClassFn(b.status)}">
+              ${b.status || ''}
+            </span>
+          </td>
+          <td class="p-4 font-bold text-slate-700">
+            ${Number(b.amountPaid || 0).toLocaleString()}
+          </td>
+          <td class="p-4 text-slate-500 capitalize">
+            ${b.paymentMethod || ''}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    console.error('Report Error:', err);
+  }
+}
         function exportToCSV() {
     const table = document.querySelector("#bookingreports-table-body");
     let csv = [];
