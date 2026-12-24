@@ -1738,6 +1738,7 @@
 </div>
     <script>
 
+const API_BASE ='https://couriersys.onrender.com';
 
 async function ladeFetch(endpoint, options = {}) {
   const token = localStorage.getItem('lade_token');
@@ -5589,7 +5590,6 @@ window.addEventListener('click', function(event) {
     // ==========================================
 // CLIENT-SIDE CRUD LOGIC FOR EXPENSES
 // ==========================================
-
 // API base endpoint definition
 const API_BASE_URL = 'https://couriersys.onrender.com/api/expenses';
 
