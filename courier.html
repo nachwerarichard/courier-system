@@ -1264,7 +1264,7 @@
                 </tr>
             </thead>
 
-            <tbody id="reports-table-body" class="divide-y divide-slate-100">
+            <tbody id="parcelreports-table-body" class="divide-y divide-slate-100">
                 <!-- Report rows will be inserted here -->
             </tbody>
         </table>
@@ -4563,7 +4563,7 @@ async function generateReport() {
     setText('report-pending', pendingCount);
 
     // 5. Render table (11 columns to match your markup)
-    const tableBody = document.getElementById('reports-table-body');
+    const tableBody = document.getElementById('parcelreports-table-body');
     if (!tableBody) return;
 
     if (filteredParcels.length === 0) {
